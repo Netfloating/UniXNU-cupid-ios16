@@ -1,0 +1,236 @@
+schema_version = 1
+
+[device]
+name = "cupid"
+soc = "SM8450"
+os_profile = "ios-16.5-20F66"
+summary = "Xiaomi 12 (cupid, SM8450) targeting iOS 16.5 (20F66, Darwin 22.5.0, XNU 8796.101.5) with a forged iPhone X (iPhone10,3 / D22AP) identity. This is a source-level adaptation derived from obaosp/UniXNU-cupid hardware bring-up and the iOS 16.5 rebase published by UniXNU-NX769J. It does not claim a booted homescreen."
+
+[[area]]
+id = "configuration"
+status = "implemented"
+components = ["ArmDTPlatform", "SoftwareAES", "XnuPrelink"]
+paths = ["board.toml", "feeds.toml", "unixnu.lock", "configs/**", "profiles/**", "scripts/install-os-profile.sh", "scripts/emit-prelink-cupid.py", "scripts/build-storage-bindings.py", "scripts/prelink-storage-bindings.json", "scripts/check-merged-config.py", ".github/**", "local.toml.example"]
+inputs = ["cupid SM8450 register map, CPU topology and measured userdata extents from UniXNU-cupid.", "iOS 16.5 20F66 OS profile with XNU 8796.101.5 pins and iPhone10,3 / D22AP ADT values from UniXNU-NX769J.", "UniXNU-sm8450-common revision 156e46092b0afa00f5d3d8e4ebdb0b6a5a09a796 as the SoC source."]
+configuration = ["board.os_profile = ios-16.5-20F66; board.soc_source = sm8450; kernel.defconfig = cupid_ios16_defconfig.", "patch_series uses only device:patches/xnu-8796/series because the shared arch/soc/os series still target xnu-10063.", "The iOS 27 owner-chain, source-storage and AppleKeyStore boot arguments were removed; 8796-compatible storage and trust-cache archives were adopted."]
+procedure = ["Install the device profile: scripts/install-os-profile.sh ../UniXNU.", "Run ./unixnu defconfig cupid_ios16_defconfig -D ../UniXNU-cupid-ios16, then fetch, tree and status --json from the UniXNU checkout.", "Inspect the resolved patch order and merged .config before building."]
+findings = ["Tables merge in ARM64, SoC, OS, device order while arrays replace inherited arrays, so components.include and config_fragments are complete lists.", "The prelink ABI is version bound: the 20F66 kernelcache digest, roots and Libm literal pool are kept in the profile and verified by scripts/emit-prelink-cupid.py.", "The 8796 kernel links no .unstripped.noctf; the profile points at mach.development.bcm2837.unstripped."]
+completion = ["status --json reports ios-16.5-20F66, the 8796 patch order and every selected component at its pinned revision."]
+limits = ["The profile is device-local until contributed to UniXNU/profiles/os/.", "No host build has been performed in the environment where this adaptation was generated."]
+next_action = ["Run the resolve and kernel CI jobs after pushing this repository, then commit the resulting unixnu.lock."]
+[[area.evidence]]
+kind = "source"
+reference = "board.toml"
+result = "Board identity, profile selection, component list, archive builders and patch series for the iOS 16.5 target."
+[[area.evidence]]
+kind = "source"
+reference = "profiles/os/ios-16.5-20F66/profile.toml"
+result = "20F66 IPSW pins, 8796 prelink constants, iPhone10,3 / D22AP ADT identity and trust-cache hashes."
+
+[[area]]
+id = "firmware"
+status = "implemented"
+components = ["DarwinBoot"]
+paths = ["firmware/**", "package/**", "drivers/**", "scripts/build-cupid-dtb.sh", "docs/research/HARDWARE.md"]
+inputs = ["The cupidPkg Mu-Silicium platform overlay already present in UniXNU-cupid.", "UEFI GOP, PSCI SMC and the 0xb8000000 contiguous splash measured on cupid."]
+configuration = ["firmware.config = cupid with Platforms/Xiaomi/cupidPkg and BUILDID_STRING = cupid-ios16.", "The boot image keeps the 4K-page, base 0x0 layout and re-adds the splash reservation to the DTB."]
+procedure = ["Copy firmware/ into the uefi-sheng checkout, build the cupidPkg FD, then assemble the boot image with unixnu bootimg."]
+findings = ["Firmware is OS-profile independent, so the original cupid platform work is reused unchanged apart from the build id."]
+completion = ["UEFI reaches the UniXNU menu with a published framebuffer and the documented memory reservations."]
+limits = ["The ABL acceptance of the packed boot image is still unverified on hardware.", "Vendor binaries are not redistributable and must be extracted locally."]
+next_action = ["Build the firmware on a machine with the uefi-sheng checkout and record the FD digest."]
+[[area.evidence]]
+kind = "source"
+reference = "firmware/Platforms/Xiaomi/cupidPkg/cupid.dsc"
+result = "Existing cupid platform description reused by the iOS 16.5 target."
+
+[[area]]
+id = "cpu"
+status = "implemented"
+components = ["ArmCpu"]
+paths = ["dts/cupid.dts", "patches/xnu-8796/**", "package/**"]
+inputs = ["SM8450 topology: 4x A510, 3x A710, 1x X2 with MPIDR affinities 0x0..0x700.", "GICv3, 19.2 MHz arch timer and PSCI SMC, taken from mainline sm8450.dtsi."]
+configuration = ["dts/cupid.dts assigns unixnu,cluster-type E to cpu0-3 and P to cpu4-7.", "payload.adt sets cpu_regs = 0 and psci_method = smc; the ArmCpu IPI arguments remain enabled."]
+procedure = ["Compile cupid.dts against the pinned sm8450.dtsi and inspect CPU and GIC nodes in the generated ADT."]
+findings = ["The 8796 CPU interrupt path comes from the rebased series in patches/xnu-8796/series."]
+completion = ["All eight CPUs enter XNU and per-CPU timers fire."]
+limits = ["No on-device CPU entry trace exists for this profile."]
+next_action = ["Collect per-CPU entry and IPI traces on the first boot."]
+[[area.evidence]]
+kind = "source"
+reference = "dts/cupid.dts"
+result = "SM8450 CPU cluster assignment and memory/splash handoff."
+
+[[area]]
+id = "memory"
+status = "implemented"
+components = []
+paths = ["dts/cupid.dts", "firmware/Platforms/Xiaomi/cupidPkg/Library/MemoryMapLib/**", "board.toml", "scripts/check-memory-map.py"]
+inputs = ["cupid measured System RAM window 0x840000000-0x97fffffff and the 0xb8000000 splash reservation."]
+configuration = ["payload.adt.owned_memory_size = 0x80000000; the DTS memory node declares the same 2 GiB handoff window."]
+procedure = ["Compile the board DTB and check that the firmware memory map leaves the owned window contiguous."]
+findings = ["The handoff size is inherited from the iOS 27 bring-up and remains an assumption until a live UEFI map is captured."]
+completion = ["DarwinBoot publishes the owned window and XNU creates the expected PHYSICAL_APERTURE."]
+limits = ["DRAM SKUs with 8 GiB and 12 GiB were used by different units; the handoff window is not SKU-specific."]
+next_action = ["Capture the UEFI memory map on hardware and adjust owned_memory_size if needed."]
+[[area.evidence]]
+kind = "source"
+reference = "firmware/Platforms/Xiaomi/cupidPkg/Library/MemoryMapLib/MemoryMapLib.c"
+result = "cupid firmware memory-map descriptors reused by the iOS 16.5 boot chain."
+
+[[area]]
+id = "storage"
+status = "implemented"
+components = ["ShengUfs", "VirtioMmioBlock", "VerifiedRoot"]
+paths = ["drivers/ShengUfs/**", "package/Sm8450Ufs/**", "scripts/build-storage-bindings.py", "scripts/prelink-storage-bindings.json", "scripts/build-verified-root.py", "board.toml", "configs/cupid_ios16_defconfig"]
+inputs = ["SM8450 UFS HC 0x1d84000, QMP PHY 0x1d87000 and the waipio-adapted ShengUfs tree from UniXNU-cupid.", "190 storage binding slots measured from the 20F66 kernelcache by the reference port."]
+configuration = ["CONFIG_XNU_NATIVE_UFS=y and CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y; VerifiedRoot and static storage bindings are built as archives.", "The 4K LBA userdata extents and OS/SystemOS windows are declared in board.toml."]
+procedure = ["Run unixnu build kernel with the 20F66 IPSW, then extract the OS volume UUID from the built userdata image with scripts/extract-root-volume-uuid.py."]
+findings = ["The iOS 27 source-storage and owner-root path was replaced by the 8796 prelink binding path; the diagnostic UFS patches apply cleanly to xnu-8796.101.5 and remain gated by boot arguments."]
+completion = ["UFS publishes a root IOMedia and the OS APFS volume mounts."]
+limits = ["root_match_volume_uuid was measured for the reference port's image and must be re-read after building this board's userdata image.", "No root mount has been observed on hardware."]
+next_action = ["Verify the UFS SMMU stream mapping and read the GPT from XNU on the first boot."]
+[[area.evidence]]
+kind = "source"
+reference = "drivers/ShengUfs/NativeUfs.cpp"
+result = "Waipio-adapted UFS transport inherited from the original cupid bring-up."
+[[area.evidence]]
+kind = "source"
+reference = "patches/xnu-8796/series"
+result = "Rebased XNU 8796 patch series including the cupid UFS boot hooks."
+
+[[area]]
+id = "display"
+status = "planned"
+components = []
+paths = ["firmware/Platforms/Xiaomi/cupidPkg/**", "package/BootProgress*", "docs/research/DISPLAY-*"]
+inputs = ["1080x2400 DSI command-mode panel with DSC and the 0xb8000000 cont-splash framebuffer."]
+configuration = ["Both native display config flags are off; only the UEFI GOP/panic screen path is available."]
+procedure = ["Derive a D22AP display ABI record and add a provider after the framebuffer is verified."]
+findings = ["The iPhone X identity advertises 2436-point artwork while the panel is 2400 physical lines; UI geometry needs a board-level override."]
+completion = ["SpringBoard renders on the cupid panel."]
+limits = ["No display driver exists in this tree for Adreno 730 / SM8450 DSI."]
+next_action = ["Bring up the panel through the existing GOP framebuffer first."]
+[[area.evidence]]
+kind = "source"
+reference = "docs/research/DISPLAY-ABI-CUPID-2026-11-23.md"
+result = "Display ABI research inherited from the original cupid port."
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = ["package/TouchTrace.h", "docs/research/HARDWARE.md"]
+inputs = ["STMicroelectronics FTS touch controller on QUPv3 SE4 SPI, IRQ GPIO 21 and reset GPIO 20."]
+configuration = ["No touch component is selected; offline key events are not enabled for this bring-up."]
+procedure = ["Port an SPI touch driver and map device coordinates onto the iPhone X digitizer ABI."]
+findings = ["The SoC touch bus registers are documented in the inherited hardware notes."]
+completion = ["Touch events reach IOHIDSystem."]
+limits = ["No touch hardware path has been tested."]
+next_action = ["Select or write a QUPv3 SPI + FTS driver."]
+[[area.evidence]]
+kind = "source"
+reference = "docs/research/HARDWARE.md"
+result = "Cupid touch controller and GPIO assignments."
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = []
+paths = ["configs/cupid_ios16_defconfig", "docs/research/HARDWARE.md"]
+inputs = ["Adreno 730 at 0x3d00000, GMU 730.1 and SMMU at 0x3da0000."]
+configuration = ["CONFIG_XNU_NATIVE_ADRENO is not set: the UniXNU catalog driver targets Adreno 740."]
+procedure = ["Port an A730 GPU stack and re-enable the flag together with its display provider."]
+findings = ["The catalog GPU driver must not be enabled on this SoC."]
+completion = ["Metal/IOMobileGraphicsFamily initializes without a panic."]
+limits = ["No 8796 GPU driver for Adreno 730 exists in this tree."]
+next_action = ["Reuse the Adreno 730 research when an 8796-compatible driver is available."]
+[[area.evidence]]
+kind = "source"
+reference = "configs/cupid_ios16_defconfig"
+result = "Adreno and display flags explicitly disabled for the first boot."
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = ["package/WifiFirmware.c", "package/WifiFirmware.h", "package/Wn8030.h"]
+inputs = ["The Wi-Fi firmware assets inherited from the cupid port."]
+configuration = ["No network component is selected for the kernel."]
+procedure = ["Bind a Wi-Fi driver to the 8796 network ABI once storage and display work."]
+findings = ["Firmware assets are board-level and profile independent."]
+completion = ["Wi-Fi associates and IP networking works."]
+limits = ["No 8796 network ABI work has been done."]
+next_action = ["Defer until the kernel reaches userspace."]
+[[area.evidence]]
+kind = "source"
+reference = "package/WifiFirmware.c"
+result = "Existing Wi-Fi firmware payload reused from the cupid device repository."
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = ["package/ShengAudioAbi.h", "profiles/os/ios-16.5-20F66/profile.toml"]
+inputs = ["Audio routing keys from the iPhone X ADT and the inherited cupid audio ABI notes."]
+configuration = ["No audio driver is selected."]
+procedure = ["Port the audio path after the D22AP identity is stable."]
+findings = ["The iPhone X profile supplies AppleAudioClockLibs and AppleIISController roots."]
+completion = ["Audio services start without missing-root panics."]
+limits = ["No codec or PMIC audio driver is present."]
+next_action = ["Check audio roots on the first launchd boot."]
+[[area.evidence]]
+kind = "source"
+reference = "profiles/os/ios-16.5-20F66/profile.toml"
+result = "iPhone X audio-related prelink roots and identity values."
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = ["board.toml", "firmware/Platforms/Xiaomi/cupidPkg/**", "drivers/ShengUfs/**"]
+inputs = ["PM8550 / PMK8550 PMIC and Gunyah hypervisor on cupid; no Apple PMGR."]
+configuration = ["sleep-disabled and vmm-present are set in the ADT; CONFIG_XNU_SHENG_PMGR is not set."]
+procedure = ["Add board power votes when a display or GPU driver is introduced."]
+findings = ["The iOS 27 port's PMGR workaround does not apply to this profile."]
+completion = ["Suspend/resume and charging states are reported correctly."]
+limits = ["No power management driver is selected."]
+next_action = ["Revisit when display bring-up starts."]
+[[area.evidence]]
+kind = "source"
+reference = "board.toml"
+result = "Gunyah/sleep ADT defaults and disabled PMGR path."
+
+[[area]]
+id = "packaging"
+status = "implemented"
+components = []
+paths = ["scripts/package.sh", "scripts/install-os-profile.sh", "scripts/emit-prelink-cupid.py", "scripts/build-boot-progress.py", "scripts/policies/**", "package/unixnu.toml"]
+inputs = ["The 20F66 restore image, the platform seed UNIXNU_UNIQUE_CHIP_ID and a Data seed."]
+configuration = ["[package.defconfig] maps ios-16.5-20F66 to cupid_ios16_defconfig; the profile is installed before release."]
+procedure = ["Run scripts/package.sh --os ios-16.5-20F66 with --ipsw /path/to/restore.ipsw and a uefi-sheng checkout."]
+findings = ["Restore images, trust caches and Data seeds are not redistributable and must be supplied locally."]
+completion = ["The boot image, payload and userdata image pass unixnu verify."]
+limits = ["No full image has been assembled in this environment."]
+next_action = ["Run the package workflow on a host with the required seeds."]
+[[area.evidence]]
+kind = "source"
+reference = "scripts/package.sh"
+result = "Standard packaging entry point; board.toml selects the iOS 16.5 defconfig."
+
+[[area]]
+id = "diagnostics"
+status = "implemented"
+components = []
+paths = ["patches/xnu-8796/**", "tools/**", "docs/research/**", "notes/**"]
+inputs = ["Panic screen, serial output and the inherited cupid UFS diagnostic patches."]
+configuration = ["panic_screen = true and serial=3; diagnostic UFS hooks are compiled in but gated by unixnu-ufs-* boot arguments."]
+procedure = ["Add unixnu-ufs-probe=1 or unixnu-ufs-read=1 to kernel_args to capture controller state on a panic screen."]
+findings = ["The cupid UFS diagnostic patches apply cleanly to xnu-8796.101.5 in source order."]
+completion = ["A failing boot produces a readable serial or panic-screen diagnostic."]
+limits = ["Diagnostics are not substitutes for a UFS driver failure fix."]
+next_action = ["Keep the diagnostic patches out of the default boot arguments unless bring-up needs them."]
+[[area.evidence]]
+kind = "source"
+reference = "patches/xnu-8796/series"
+result = "Rebased 8796 series and cupid UFS bring-up hooks."

@@ -1,0 +1,47 @@
+# Xiaomi 12 (cupid, SM8450) — iOS 16.5 (20F66), XNU 8796.101.5, iPhone10,3.
+#
+# Fragments apply in order: arch:configs/common.config, soc:configs/sm8450.config,
+# os:configs/ios.config, then this file. Values here win.
+#
+# Supplied by arch:configs/common.config and repeated for readability:
+#   CONFIG_XNU_BUILD_ARCHIVES=y
+#   CONFIG_XNU_SOURCE_CORECRYPTO14=y
+#   CONFIG_XNU_SOURCE_PTHREAD=y
+#   CONFIG_XNU_ARM_DT_PLATFORM=y
+#   CONFIG_XNU_ARMCPU=y
+#   CONFIG_XNU_NATIVE_AES=y
+#   CONFIG_XNU_NATIVE_ARCH_TIMER=y
+#   CONFIG_XNU_NATIVE_PAN=y
+
+# The 20F66 kernelcache provides the original kexts; bind against them rather
+# than compiling the source bootstrap used by the iOS 27 bring-up.
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
+
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_TRUST_CACHE_RUNTIME=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
+
+# SM8450 UFS: the waipio-adapted ShengUfs tree drives 0x1d84000; VirtioMmioBlock
+# publishes its request transport and VerifiedRoot authenticates block reads.
+CONFIG_XNU_NATIVE_UFS=y
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
+# libStorageBindings.a resolves IOBlockStorageDevice slots to the prelinked
+# kext; libVerifiedRoot.a carries this board's (empty) policy table. Both are
+# built by [kernel] archives before the link.
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/io-storage-family/libStorageBindings.a -Wl,-force_load,{tree}/build/verified-root/libVerifiedRoot.a"
+
+# No 8796 display provider exists in this tree yet; keep the kernel headless.
+# CONFIG_XNU_NATIVE_LEGACY_DISPLAY is not set
+# CONFIG_XNU_NATIVE_MOBILE_DISPLAY is not set
+
+# soc:configs/sm8450.config enables the Adreno 740 stack. cupid has Adreno 730.
+# CONFIG_XNU_NATIVE_ADRENO is not set
+
+# Not a QEMU board.
+# CONFIG_XNU_ARMVIRT_PLATFORM is not set
+
+# The root volume is the UFS OS window; RAM block and the iOS 27 owner chain
+# are deliberately off. CONFIG_XNU_OWNER_* / NATIVE_SOURCE_STORAGE belong to
+# the 24A446 profile and are not valid boot arguments or knobs on 8796.
+# CONFIG_XNU_NATIVE_RAM_BLOCK is not set
+# CONFIG_XNU_SHENG_PMGR is not set

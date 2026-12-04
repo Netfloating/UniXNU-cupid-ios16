@@ -1,0 +1,135 @@
+schema_version = 2
+
+[board]
+name = "cupid"
+soc = "SM8450"
+description = "Xiaomi 12 (cupid, SM8450) running iOS 16.5 with an iPhone X identity"
+# build-sheng-source-storage.py resolves kits/sheng by name when run from the
+# assembled tree, so the package folder keeps the original name.
+kit = "sheng"
+soc_source = "sm8450"
+# iOS 16.5 (20F66), Darwin 22.5.0, XNU 8796.101.5, iPhone10,3 / D22AP.
+# The profile is shipped in profiles/os/ and installed into the UniXNU checkout
+# by scripts/install-os-profile.sh before defconfig/fetch/build.
+os_profile = "ios-16.5-20F66"
+
+[userdata]
+# Measured on cupid (PixelOS, root, 2026-11-07):
+# /dev/block/by-name/userdata -> /dev/block/sda38
+# start 25362432 (512-byte sectors), size 466862040 -> 4096-byte LBA,
+# first 3170304, count 58357755, last 61528058.
+# Re-measure before writing: a different SKU or a repartitioned device differs.
+first_lba = 3170304
+last_lba = 61528058
+lba_bytes = 4096
+windows = [
+  { name = "OS", component = "OS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS" },
+]
+
+[components]
+# Arrays replace inherited arrays, so this is the complete selection.
+# The catalog copies of ShengUfs target SM8550; the board tree's waipio-adapted
+# drivers/ShengUfs/ replaces it in the assembled tree. Dependencies
+# VirtioMmioBlock and VerifiedRoot are listed explicitly, as in the proven
+# iOS 16.5 device repo (UniXNU-NX769J).
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "SoftwareAES",
+  "XnuPrelink",
+  "DarwinBoot",
+  "ShengUfs",
+  "VirtioMmioBlock",
+  "VerifiedRoot",
+]
+
+[kernel]
+defconfig = "cupid_ios16_defconfig"
+# The stock xnu-8796 series in UniXNU targets xnu-10063 and cannot be applied
+# here. patches/xnu-8796/series is the device-local, rebased 8796 series: the
+# 64 reviewed patches from the iOS 16.5 reference port, plus the cupid UFS
+# bring-up hooks that were verified against xnu-8796.101.5.
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-libpthread-kernel.py",
+  "component:ShengUfs",
+  "build-verified-root.py",
+  "component:VirtioMmioBlock",
+  # Static 190-slot storage binding measured from the 20F66 kernelcache; it
+  # replaces the iPadOS 17.7.11-derived build-virtio-mmio-bindings.py.
+  "build-storage-bindings.py",
+]
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8450.config", "os:configs/ios.config"]
+patch_series = ["device:patches/xnu-8796/series"]
+
+[device_tree]
+source = "device:dts/cupid.dts"
+include_dirs = ["soc:dts"]
+
+[firmware]
+# cupidPkg is the Mu-Silicium platform overlay already carried by this repo.
+# The firmware is hardware-level and does not change with the iOS profile.
+config = "cupid"
+dsc = "Platforms/Xiaomi/cupidPkg/cupid.dsc"
+fd = "Build/cupidPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+patches = ["Resources/MuPatches/Gic-Spurious.patch"]
+submodules = ["Common/Mu", "Common/Mu_OEM_Sample", "Silicium-ACPI", "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl"]
+packages = ["{uefi}", "{uefi}/Platforms/Xiaomi", "{tree}/package", "{tree}/drivers/DarwinBoot", "{edk2}", "{uefi}/Common/Mu", "{uefi}/Common/Mu_OEM_Sample", "{uefi}/Silicon/Qualcomm", "{uefi}/Silicon/Silicium", "{uefi}/Silicium-ACPI", "{uefi}/Silicium-ACPI/Platforms/Xiaomi", "{uefi}/Silicium-ACPI/Silicon/Qualcomm"]
+
+[firmware.defines]
+ENABLE_SECUREBOOT = "1"
+DEVICE_MODEL = "cupid"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "cupid-ios16"
+
+[bootimg]
+dtb = "build/cupid/cupid.dtb"
+dtb_node = [{ path = "/reserved-memory/splash_region", props = [{ name = "label", type = "s", value = "cont_splash_region" }, { name = "reg", type = "x", value = ["0x0", "0xb8000000", "0x0", "0x2b00000"] }] }]
+
+[payload]
+volume = "CUPIDESP"
+size_mib = 176
+loader = "firmware"
+title = "iOS 16.5 / iPhone X on Xiaomi 12"
+dram_size = "0x80000000"
+panic_screen = true
+# Keep only boot arguments that exist on the 8796 train. iOS 27 owner-chain,
+# AppleKeyStore and source-storage arguments are deliberately absent.
+kernel_args = ["-v", "serial=3", "debug=0x14e", "-no_slto_panic", "amfi_get_out_of_my_way=1", "sheng-disable-watchdogd=1", "sheng-lite=1", "sheng-smp=1", "armcpu-spi-ipi=1", "armcpu-self-ipi=1"]
+
+[payload.adt]
+# SM8450 msm-id 457 (0x1c9), from the vendor DTS qcom,msm-id.
+chip_id = "457"
+owned_memory_size = "0x80000000"
+cpu_regs = "0"
+psci_method = "smc"
+packed_data_ramdisk = true
+# Phone profile forges iPhone10,3 / D22AP; do not inherit the iPad identity.
+ipad_identity = false
+unique_chip_id = "required"
+# APFS volume UUID of the OS window in the iOS 16.5 20F66 image. Measured from
+# the built userdata image by scripts/extract-root-volume-uuid.py in the
+# reference port; verify after rebuilding the OS window for cupid.
+root_match_volume_uuid = "97A3EB1A-5218-4936-BC85-9574EC2C8CC9"
+
+[adt.defaults.u32]
+# cupid runs under Gunyah; there is no Apple PMGR.
+vmm-present = 1
+sleep-disabled = 1
+
+[adt.product.string]
+# The framebuffer path is 8-bit until a panel driver lands.
+artwork-display-gamut = "sRGB"
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"ios-16.5-20F66" = "cupid_ios16_defconfig"

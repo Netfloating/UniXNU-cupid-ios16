@@ -1,0 +1,24 @@
+{
+  "image_bytes": 16247685120,
+  "image_sha256": "b6de43820402dc3919f5b9dc08b0fbf5c836d64af23acbcdbc335eeffd64eb43",
+  "manifest_sha256": "f39830192ead7986027167570614662208275e9aaba5395a04f4bb913cf0c3bf",
+  "windows": [
+    {
+      "name": "OS",
+      "offset": 1048576,
+      "size": 10223616000,
+      "sha256": "4b8719fe44a2b80cba9e108ebcec91b6b8a03a3c3ffe353befce3b100f2e6f25"
+    },
+    {
+      "name": "SystemOS",
+      "offset": 10224664576,
+      "size": 6023020544,
+      "sha256": "f6d10101770604271c332d27290a48558ceb34f041c4020aae07ee6ca80dbb1b"
+    }
+  ],
+  "objects": [],
+  "userdata_bytes": 239033364480,
+  "flash_command": "fastboot flash userdata /Users/runner/work/UniXNU-cupid/UniXNU-cupid/UniXNU/out/cupid/ios-27.0.1-24A446/cupid_ios27/userdata/userdata-root.img",
+  "source": "remote",
+  "hardware_tested": false
+}

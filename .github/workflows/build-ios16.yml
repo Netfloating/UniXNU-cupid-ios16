@@ -1,0 +1,242 @@
+name: Build (iOS 16.5)
+
+# Host checks for the cupid iOS 16.5 / iPhone X adaptation.
+#   validate  repository structure, TOML, porting record and patch references
+#   resolve   install the device OS profile, then fetch/defconfig/tree/status
+#   kernel    build and link XNU 8796.101.5 with the rebased patch series
+#
+# Prelink needs the 20F66 restore image and cannot run in CI. Full firmware,
+# payload and boot-image assembly needs uefi-sheng and device seeds.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios16-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate configuration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+
+      - name: Check out UniXNU for the catalog and record checker
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          path: UniXNU
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Repository structure
+        env:
+          UNIXNU_COMPONENTS: ${{ github.workspace }}/UniXNU/components.toml
+        run: python3 scripts/check-repository.py .
+
+      - name: Porting record
+        run: python3 UniXNU/scripts/porting-record.py check --device .
+
+      - name: Patch series references
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          root = pathlib.Path('patches/xnu-8796')
+          series = [line.strip() for line in (root / 'series').read_text().splitlines()
+                    if line.strip() and not line.startswith('#')]
+          missing = [name for name in series if not (root / name).is_file()]
+          assert not missing, f'missing patches: {missing}'
+          print(f'{len(series)} patches referenced by patches/xnu-8796/series')
+          PY
+
+  resolve:
+    name: Resolve the build tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+
+      - name: Check out UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          path: UniXNU
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the device OS profile
+        run: bash scripts/install-os-profile.sh UniXNU
+
+      # Resolve only needs the feed modules out/feeds/. The root checkout also
+      # carries large payload submodules, which are not part of this validation.
+      - name: Skip root submodule metadata
+        run: rm -f UniXNU/.gitmodules
+
+      - name: Restore the source cache
+        uses: actions/cache@v4
+        with:
+          path: UniXNU/out/feeds
+          key: feeds-${{ hashFiles('feeds.toml', 'unixnu.lock', 'UniXNU/components.toml') }}
+          restore-keys: feeds-
+
+      - name: Fetch, configure and assemble
+        working-directory: UniXNU
+        run: |
+          chmod +x unixnu
+          ./unixnu fetch -D ..
+          ./unixnu defconfig cupid_ios16_defconfig -D ..
+          ./unixnu tree -D ..
+          ./unixnu status --json -D .. > status.json
+          python3 - <<'PY'
+          import json
+          status = json.load(open('status.json'))
+          print('profiles    :', status.get('profiles'))
+          print('patch order :', len(status.get('patch_order') or []))
+          assert 'ios-16.5-20F66' in str(status.get('profiles')), 'wrong OS profile resolved'
+          PY
+
+      # The checked-in lock is provisional; keep whatever fetch resolves so it
+      # can be committed from a machine with network access.
+      - name: Save the resolved lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolved-lock-ios16
+          path: unixnu.lock
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check the recorded source pins
+        run: |
+          git -C . diff --quiet -- unixnu.lock || {
+            echo '::error::unixnu.lock changed; run unixnu fetch and commit the result'
+            exit 1
+          }
+
+  kernel:
+    name: Build the kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Check out the device repository
+        uses: actions/checkout@v4
+
+      - name: Check out UniXNU
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          path: UniXNU
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config ninja-build cmake flex bison \
+            python3 python3-dev xz-utils bzip2 cpio rsync curl wget \
+            libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev \
+            tcsh unifdef mtools device-tree-compiler
+
+      - name: Restore the toolchain cache
+        id: toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/unixnu-linux
+          key: unixnu-linux-toolchain-${{ hashFiles('UniXNU/scripts/linux/**') }}
+
+      - name: Install the Linux toolchain
+        working-directory: UniXNU
+        run: |
+          TOOLCHAIN="$HOME/unixnu-linux"
+          sudo env UNIXNU_TOOLCHAIN="$TOOLCHAIN" python3 scripts/linux/setup-toolchain.py "$TOOLCHAIN"
+          sudo chown -R "$(id -u):$(id -g)" "$TOOLCHAIN"
+
+      - name: Save the toolchain cache
+        if: always() && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/unixnu-linux
+          key: unixnu-linux-toolchain-${{ hashFiles('UniXNU/scripts/linux/**') }}
+
+      - name: Install the device OS profile
+        run: bash scripts/install-os-profile.sh UniXNU
+
+      - name: Skip root submodule metadata
+        run: rm -f UniXNU/.gitmodules
+
+      - name: Fetch, configure and assemble
+        working-directory: UniXNU
+        run: |
+          chmod +x unixnu
+          ./unixnu fetch -D ..
+          ./unixnu defconfig cupid_ios16_defconfig -D ..
+          ./unixnu tree -D ..
+
+      - name: Verify the patch order
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          out = subprocess.run(['UniXNU/unixnu', 'status', '--json', '-D', '.'],
+                               capture_output=True, text=True, check=True).stdout
+          order = json.loads(out).get('patch_order') or []
+          names = [pathlib.Path(entry).name for entry in order]
+          series = [line.strip() for line in
+                    pathlib.Path('patches/xnu-8796/series').read_text().splitlines()
+                    if line.strip() and not line.startswith('#')]
+          assert names == series, f'patch order mismatch:\n{names}\n{series}'
+          print(f'{len(names)} patches in the expected order')
+          PY
+
+      - name: Build the kernel
+        working-directory: UniXNU
+        env:
+          CCACHE: python3 ${{ github.workspace }}/scripts/compile-records.py
+        run: |
+          if UNIXNU_TOOLCHAIN="$HOME/unixnu-linux" ./unixnu build kernel -D .. 2>&1 | tee build.log; then
+            exit 0
+          fi
+          echo '::warning::parallel build failed; repeating serially for a readable diagnostic'
+          rm -rf out/cupid/*/cupid/logs
+          UNIXNU_TOOLCHAIN="$HOME/unixnu-linux" ./unixnu build kernel -j 1 -D .. 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          kernel=$(find out -name 'mach.development.bcm2837' -type f | head -1)
+          if [ -z "$kernel" ]; then
+            echo '::error::the kernel did not link'
+            exit 1
+          fi
+          if [ "$status" -eq 0 ] || grep -q 'IPSW not found' build.log; then
+            echo "linked kernel: $kernel; prelink needs the 20F66 restore image"
+          else
+            echo '::error::the kernel step failed after the link'
+            exit 1
+          fi
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-build-logs-ios16
+          path: UniXNU/out/**/logs/
+          if-no-files-found: ignore
+          retention-days: 14
