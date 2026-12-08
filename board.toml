@@ -93,6 +93,22 @@ BUILDID_STRING = "cupid-ios16"
 dtb = "build/cupid/cupid.dtb"
 dtb_node = [{ path = "/reserved-memory/splash_region", props = [{ name = "label", type = "s", value = "cont_splash_region" }, { name = "reg", type = "x", value = ["0x0", "0xb8000000", "0x0", "0x2b00000"] }] }]
 
+# Payload delivery: the payload FAT volume is the boot-image ramdisk. The
+# current UniXNU main publishes it through UniXNURamDiskDxe, which reads the
+# "UNXNFAT1" chunked format (scripts/unixnu/ramdisk.py) from /chosen/initrd.
+# Without this switch the ramdisk is passed as a raw FAT; on cupid the ABL
+# vendor ramdisk prefix and the 176 MiB payload make the bare superblock
+# unreachable, so DiskIo/FAT never mounts and the UniXNU menu has no entries.
+# "uefi-chunks" makes bootimg encode the FAT in independent 1 MiB UEFI-compressed
+# chunks; the firmware driver decodes them with a 1 MiB cache before publishing
+# the read-only block device. This replaces the old device-local
+# patches/unixnu/0002-ramdisk-find-fat-in-initrd.patch (obsolete on current main).
+[bootimg.image]
+ramdisk_compression = "uefi-chunks"
+# Encoded transfer limit. The payload FAT is 176 MiB and compresses well, but
+# cap the boot-image ramdisk so a regression cannot exceed the ABL transfer.
+ramdisk_max_bytes = 268435456
+
 [payload]
 volume = "CUPIDESP"
 size_mib = 176

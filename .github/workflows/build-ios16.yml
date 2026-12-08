@@ -61,6 +61,13 @@ jobs:
           print(f'{len(series)} patches referenced by patches/xnu-8796/series')
           PY
 
+      # Payload mount contract: [bootimg.image] ramdisk_compression must be
+      # "uefi-chunks" so bootimg encodes the payload FAT as UNXNFAT1, which the
+      # current UniXNU main's UniXNURamDiskDxe decodes from /chosen/initrd.
+      # The source check needs the UniXNU checkout from the validate job.
+      - name: Payload mount contract
+        run: python3 scripts/verify-payload-mount.py --unixnu UniXNU
+
   resolve:
     name: Resolve the build tree
     runs-on: ubuntu-latest

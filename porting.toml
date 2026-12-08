@@ -205,18 +205,22 @@ result = "Gunyah/sleep ADT defaults and disabled PMGR path."
 id = "packaging"
 status = "implemented"
 components = []
-paths = ["scripts/package.sh", "scripts/install-os-profile.sh", "scripts/emit-prelink-cupid.py", "scripts/build-boot-progress.py", "scripts/policies/**", "package/unixnu.toml"]
+paths = ["scripts/package.sh", "scripts/install-os-profile.sh", "scripts/emit-prelink-cupid.py", "scripts/build-boot-progress.py", "scripts/verify-payload-mount.py", "scripts/policies/**", "package/unixnu.toml", "patches/unixnu/README.md"]
 inputs = ["The 20F66 restore image, the platform seed UNIXNU_UNIQUE_CHIP_ID and a Data seed."]
-configuration = ["[package.defconfig] maps ios-16.5-20F66 to cupid_ios16_defconfig; the profile is installed before release."]
-procedure = ["Run scripts/package.sh --os ios-16.5-20F66 with --ipsw /path/to/restore.ipsw and a uefi-sheng checkout."]
-findings = ["Restore images, trust caches and Data seeds are not redistributable and must be supplied locally."]
-completion = ["The boot image, payload and userdata image pass unixnu verify."]
+configuration = ["[package.defconfig] maps ios-16.5-20F66 to cupid_ios16_defconfig; the profile is installed before release.", "[bootimg.image] ramdisk_compression = uefi-chunks encodes the payload FAT as UNXNFAT1 so UniXNURamDiskDxe publishes it from /chosen/initrd; this replaces the obsolete device-local 0002 FAT-scan patch."]
+procedure = ["Run scripts/package.sh --os ios-16.5-20F66 with --ipsw /path/to/restore.ipsw and a uefi-sheng checkout.", "Run scripts/verify-payload-mount.py (CI validate job) to check the payload mount contract before packaging."]
+findings = ["Restore images, trust caches and Data seeds are not redistributable and must be supplied locally.", "The eight inherited patches/unixnu/*.patch are stale against current UniXNU main; 0001/0002 are upstreamed/superseded and the rest are iOS 27 diagnostics, documented in patches/unixnu/README.md."]
+completion = ["The boot image, payload and userdata image pass unixnu verify.", "scripts/verify-payload-mount.py reports 'payload mount contract: OK', including a UNXNFAT1 encode/decode round trip."]
 limits = ["No full image has been assembled in this environment."]
 next_action = ["Run the package workflow on a host with the required seeds."]
 [[area.evidence]]
 kind = "source"
 reference = "scripts/package.sh"
 result = "Standard packaging entry point; board.toml selects the iOS 16.5 defconfig."
+[[area.evidence]]
+kind = "source"
+reference = "scripts/verify-payload-mount.py"
+result = "Checks the uefi-chunks/CUPIDESP/UNXNFAT1 payload-mount contract and runs an encode/decode round trip; checks the format against a supplied UniXNU checkout."
 
 [[area]]
 id = "diagnostics"
