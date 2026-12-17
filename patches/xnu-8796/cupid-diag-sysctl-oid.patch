@@ -1,8 +1,7 @@
 diff --git a/bsd/kern/kern_newsysctl.c b/bsd/kern/kern_newsysctl.c
-index 20d071c..ff486e9 100644
 --- a/bsd/kern/kern_newsysctl.c
 +++ b/bsd/kern/kern_newsysctl.c
-@@ -1746,6 +1746,11 @@ sysctl_root(boolean_t from_kernel, boolean_t string_is_canonical,
+@@ -1603,6 +1603,11 @@ sysctl_root(boolean_t from_kernel, boolean_t string_is_canonical,
  	boolean_t unlocked_node_found = FALSE;
  	boolean_t namestring_started = FALSE;
  
@@ -14,7 +13,8 @@ index 20d071c..ff486e9 100644
  	/* Get the read lock on the geometry */
  	lck_rw_lock_shared(&sysctl_geometry_lock);
  
-@@ -1919,6 +1924,10 @@ found:
+@@ -1768,5 +1773,9 @@ sysctl_root(boolean_t from_kernel, boolean_t string_is_canonical,
+ 	}
  
  	lck_rw_done(&sysctl_geometry_lock);
  
@@ -23,5 +23,3 @@ index 20d071c..ff486e9 100644
 +	    unlocked_node_found);
 +
  #if CONFIG_MACF
- 	if (!from_kernel) {
- 		error = mac_system_check_sysctlbyname(kauth_cred_get(),

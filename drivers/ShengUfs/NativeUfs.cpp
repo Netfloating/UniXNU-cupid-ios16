@@ -1019,7 +1019,12 @@ static uint64_t hostDmaAddress (const void *va);
 // completion halved small-block throughput against polling, and pausing with IODelay (2) blocks on a timer 2 to 3 times per command,
 // because the cores register no idle exit latency (ml_delay_should_spin), and each block is charged to the task as a wakeup.
 extern "C" IOReturn armcpu_spi_attach (uint32_t, bool, void (*) (void *), void *, uint32_t *, uint64_t *) __attribute__((weak_import));
-extern "C" IOReturn unixnu_armcpu_spi_mask_refuse (uint32_t, bool) __attribute__((weak_import));
+// Cupid bring-up keeps UFS in polled mode. A weak definition keeps the minimal
+// kernel linkable; a board component may later replace it with a real mask.
+extern "C" __attribute__((weak)) IOReturn unixnu_armcpu_spi_mask_refuse (uint32_t, bool)
+{
+    return kIOReturnUnsupported;
+}
 constexpr uint32_t kUfsIrq = 265 + 32;
 static volatile uint32_t gIrqCount = 0;
 static bool gIrqMode = false;

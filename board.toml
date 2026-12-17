@@ -90,7 +90,10 @@ SHIP_MODE = "FALSE"
 BUILDID_STRING = "cupid-ios16"
 
 [bootimg]
-dtb = "build/cupid/cupid.dtb"
+# Default to the sanitized runtime FDT: it retains the ABL-merged cupid hardware
+# graph while removing Android-only initrd/KASLR/bootargs state. The original
+# open-source build remains at build/cupid/cupid.dtb.opensource.bak for fallback.
+dtb = "build/cupid/cupid-live-cleaned.dtb"
 dtb_node = [{ path = "/reserved-memory/splash_region", props = [{ name = "label", type = "s", value = "cont_splash_region" }, { name = "reg", type = "x", value = ["0x0", "0xb8000000", "0x0", "0x2b00000"] }] }]
 
 # Payload delivery: the payload FAT volume is the boot-image ramdisk. The

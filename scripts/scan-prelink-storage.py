@@ -78,7 +78,9 @@ def load_module(name: str, path: Path):
 
 def native_prelink(tree: Path):
     for candidate in (tree / 'kits/NativePrelink/native_prelink.py',
-                      DEVICE / 'kits/NativePrelink/native_prelink.py'):
+                      tree / 'kits/XnuPrelink/native_prelink.py',
+                      DEVICE / 'kits/NativePrelink/native_prelink.py',
+                      DEVICE / 'kits/XnuPrelink/native_prelink.py'):
         if candidate.is_file():
             return load_module('native_prelink', candidate)
     fail('native_prelink.py not found; run "unixnu tree" first')
@@ -255,10 +257,12 @@ def main() -> int:
     tree = args.tree
     if tree is None:
         for candidate in sorted((DEVICE.parent / 'UniXNU' / 'out').glob('*/**/tree')):
-            if (candidate / 'kits/NativePrelink/native_prelink.py').is_file():
+            if any((candidate / kit / 'native_prelink.py').is_file()
+                   for kit in ('kits/NativePrelink', 'kits/XnuPrelink')):
                 tree = candidate
                 break
-    if tree is None or not (tree / 'kits/NativePrelink/native_prelink.py').is_file():
+    if tree is None or not any((tree / kit / 'native_prelink.py').is_file()
+                               for kit in ('kits/NativePrelink', 'kits/XnuPrelink')):
         fail('cannot find the assembled build tree; pass --tree')
 
     np = native_prelink(tree)

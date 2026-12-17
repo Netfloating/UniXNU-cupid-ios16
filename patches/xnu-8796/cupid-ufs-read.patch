@@ -1,3 +1,5 @@
+diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
+index 8ab336a..c9c2c38 100644
 --- a/iokit/bsddev/IOKitBSDInit.cpp
 +++ b/iokit/bsddev/IOKitBSDInit.cpp
 @@ -34,6 +34,9 @@
@@ -10,7 +12,7 @@
  #include <libkern/c++/OSAllocation.h>
  
  extern "C" {
-@@ -704,6 +707,241 @@
+@@ -680,6 +683,241 @@ unixnu_ufs_probe(void)
  	    hc[0x54 / 4], hc[0x58 / 4], hc[0x60 / 4]);
  }
  
@@ -252,7 +254,7 @@
  kern_return_t
  IOFindBSDRoot( char * rootName, unsigned int rootNameSize,
      dev_t * root, u_int32_t * oflags )
-@@ -711,6 +949,7 @@
+@@ -687,6 +925,7 @@ IOFindBSDRoot( char * rootName, unsigned int rootNameSize,
  	mach_timespec_t     t;
  
  	unixnu_ufs_probe();

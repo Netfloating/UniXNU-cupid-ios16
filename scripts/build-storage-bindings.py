@@ -66,7 +66,11 @@ DESTRUCTOR = '__ZN' + MANGLED + 'D2Ev'
 SLOTS = 190
 PURE_VIRTUAL = '___cxa_pure_virtual'
 
-sys.path.insert(0, str(ROOT / 'kits/NativePrelink'))
+for prelink_kit in ('kits/NativePrelink', 'kits/XnuPrelink'):
+    prelink_path = ROOT / prelink_kit
+    if (prelink_path / 'native_prelink.py').is_file():
+        sys.path.insert(0, str(prelink_path))
+        break
 import native_prelink as np  # noqa: E402
 
 # Adapted from UniXNU-nx729j scripts/build-storage-bindings.py

@@ -1,8 +1,7 @@
 diff --git a/osfmk/kern/stack.c b/osfmk/kern/stack.c
-index 1111ccf..0363cfd 100644
 --- a/osfmk/kern/stack.c
 +++ b/osfmk/kern/stack.c
-@@ -154,6 +154,15 @@ roundup_pow2(vm_offset_t size)
+@@ -106,6 +106,15 @@ roundup_pow2(vm_offset_t size)
  static vm_offset_t stack_alloc_internal(void);
  static void stack_free_stack(vm_offset_t);
  
@@ -18,7 +17,7 @@ index 1111ccf..0363cfd 100644
  static void
  stack_init(void)
  {
-@@ -173,8 +182,15 @@ stack_init(void)
+@@ -125,7 +134,14 @@ stack_init(void)
  		    (void *) kernel_stack_size, PAGE_SIZE);
  	}
  
@@ -34,4 +33,3 @@ index 1111ccf..0363cfd 100644
 +	unixnu_kernel_stack_shift = (uint32_t)__builtin_ctzl(stack_addr_mask + 1);
  }
  STARTUP(TUNABLES, STARTUP_RANK_MIDDLE, stack_init);
- 

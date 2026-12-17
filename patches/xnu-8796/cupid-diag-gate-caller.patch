@@ -2,7 +2,8 @@ diff --git a/osfmk/kern/locks.c b/osfmk/kern/locks.c
 index 94a34dc..50cab67 100644
 --- a/osfmk/kern/locks.c
 +++ b/osfmk/kern/locks.c
-@@ -2713,9 +2713,9 @@ static void
+@@ -2256,10 +2256,10 @@ __abortlike
+ static void
  gate_not_closed_panic(gate_t *gate, bool wait)
  {
  	if (wait) {
