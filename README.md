@@ -9,6 +9,12 @@ SM8450 board bring-up from iOS 27 / iPhone17,2 to **iOS 16.5 (20F66)** with an
 > this repository. Expect compile errors and panics; the first measurable
 > milestones are listed below.
 
+> **Progress (2026-12-17):** the board now boots on a real Xiaomi 12 through
+> UEFI -> UniXNU -> DarwinBoot -> XNU early boot; v28 reaches the
+> `NATIVE_UFS root check` and only lacks an iOS root manifest on `userdata`.
+> Boot-chain milestones, OSMetaClass DB, 8796 display ABI and all test images
+> live in <https://github.com/Netfloating/cupid-ios16-progress>.
+
 ## What was reused and what changed
 
 | Area | Source | Change |
